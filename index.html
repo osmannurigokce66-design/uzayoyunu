@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Uzay Gemisi Simülasyonu: Dünyaya Dönüş</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background-color: #05050f; color: #fff; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; height: 100vh; display: flex; justify-content: center; align-items: center; }
+        
+        #game-container { position: relative; width: 1000px; height: 650px; background: #000; border: 4px solid #333; border-radius: 12px; overflow: hidden; box-shadow: 0 0 30px rgba(0, 150, 255, 0.3); }
+        
+        /* Ekranlar */
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; justify-content: space-between; }
+        .screen.active { display: flex; }
+        
+        /* Kokpit Görünümü */
+        #cockpit-screen { background: radial-gradient(circle, #101828 0%, #020408 100%); }
+        #space-view { position: relative; width: 100%; height: 420px; overflow: hidden; border-bottom: 5px solid #222; background: #000; perspective: 600px; }
+        
+        canvas { display: block; width: 100%; height: 100%; }
+        
+        /* Gösterge Paneli (Dashboard) */
+        #dashboard { height: 230px; background: linear-gradient(to bottom, #1a1a24, #0b0b10); border-top: 3px solid #444; display: flex; padding: 10px; gap: 15px; justify-content: space-between; align-items: center; }
+        
+        .panel-section { background: rgba(0, 0, 0, 0.4); border: 2px solid #334155; border-radius: 8px; padding: 10px; height: 100%; display: flex; flex-direction: column; justify-content: space-around; }
+        
+        /* Joysticks ve Kontroller */
+        .control-group { display: flex; gap: 10px; align-items: center; justify-content: center; }
+        .joystick-base { width: 70px; height: 70px; background: #1e293b; border-radius: 50%; border: 3px solid #475569; position: relative; cursor: pointer; display: flex; justify-content: center; align-items: center; }
+        .joystick-stick { width: 30px; height: 30px; background: #38bdf8; border-radius: 50%; position: absolute; transition: transform 0.05s; box-shadow: 0 0 10px #38bdf8; }
+        
+        .btn-panel { background: #0f172a; border: 2px solid #64748b; color: #f8fafc; padding: 8px 12px; border-radius: 6px; font-weight: bold; cursor: pointer; transition: all 0.2s; text-align: center; font-size: 12px; }
+        .btn-panel:hover { background: #1e293b; border-color: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.5); }
+        .btn-panel:active { transform: scale(0.95); }
+        .btn-danger { border-color: #ef4444; color: #fca5a5; }
+        .btn-danger:hover { background: #450a0a; border-color: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.5); }
+        .btn-success { border-color: #22c55e; color: #86efac; }
+        .btn-success:hover { background: #052e16; border-color: #22c55e; box-shadow: 0 0 8px rgba(34, 197, 94, 0.5); }
+
+        /* HUD Bilgileri */
+        .hud-stats { display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 180px; }
+        .stat-bar-container { background: #334155; height: 12px; border-radius: 6px; overflow: hidden; position: relative; }
+        .stat-bar { height: 100%; width: 100%; transition: width 0.3s; }
+        #hp-bar { background: #ef4444; }
+        #shield-bar { background: #38bdf8; }
+        #boost-bar { background: #eab308; }
+
+        /* Gezegen Keşif / Kol Ekranı */
+        #planet-screen { background: #0f172a; padding: 20px; display: none; flex-direction: column; align-items: center; justify-content: center; }
+        #manipulator-view { width: 700px; height: 350px; background: #020617; border: 3px solid #475569; border-radius: 8px; position: relative; overflow: hidden; }
+        
+        /* Menü Ekranları */
+        .menu-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(5, 5, 15, 0.9); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 10; gap: 20px; }
+        h1 { font-size: 32px; color: #38bdf8; text-shadow: 0 0 15px rgba(56, 189, 248, 0.5); }
+        p { color: #94a3b8; font-size: 14px; text-align: center; max-width: 500px; }
+        
+        .log-box { width: 100%; height: 60px; background: #000; border: 1px solid #334155; border-radius: 4px; padding: 5px; font-family: monospace; font-size: 11px; color: #38bdf8; overflow-y: auto; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- ANA KOKPİT EKRANI -->
+    <div id="cockpit-screen" class="screen active">
+        <div id="space-view">
+            <canvas id="spaceCanvas"></canvas>
+        </div>
+        <div id="dashboard">
+            <!-- Durum Göstergeleri -->
+            <div class="panel-section hud-stats">
+                <div>Gemi Sağlığı: <span id="hp-val">100</span>/100</div>
+                <div class="stat-bar-container"><div id="hp-bar" class="stat-bar"></div></div>
+                <div>Kalkan: <span id="shield-val">100</span>/100</div>
+                <div class="stat-bar-container"><div id="shield-bar" class="stat-bar"></div></div>
+                <div>İtme Enerjisi: <span id="boost-val">100</span>%</div>
+                <div class="stat-bar-container"><div id="boost-bar" class="stat-bar"></div></div>
+                <div>Elementler: <span id="elements-val">0</span> / 5</div>
+            </div>
+
+            <!-- Joystick ve Yönlendirme -->
+            <div class="panel-section" style="align-items: center;">
+                <span style="font-size: 11px; color: #94a3b8;">YÖN JOYSTİCKİ</span>
+                <div class="control-group">
+                    <div id="flight-joystick" class="joystick-base">
+                        <div id="flight-stick" class="joystick-stick"></div>
+                    </div>
+                </div>
+                <span style="font-size: 10px; color: #64748b;">Fare ile basılı tutup sürükleyin</span>
+            </div>
+
+            <!-- Aksiyon Tuşları -->
+            <div class="panel-section" style="flex: 1; justify-content: space-around;">
+                <div style="display: flex; gap: 8px; justify-content: center;">
+                    <button class="btn-panel btn-success" id="btn-boost">🚀 İTME GÜCÜ (BOOST)</button>
+                    <button class="btn-panel btn-danger" id="btn-fire">💥 ATEŞ ET</button>
+                </div>
+                <div style="display: flex; gap: 8px; justify-content: center;">
+                    <button class="btn-panel" id="btn-land">🪐 GEZEGENE İN</button>
+                    <button class="btn-panel" id="btn-shop">🛠️ GEMİYİ GELİŞTİR</button>
+                </div>
+                <div class="log-box" id="game-log">Sistemler aktif. Dünyaya ulaşmak için uzay yolculuğuna başla!</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GEZEGEN / ROBOT KOL EKRANI -->
+    <div id="planet-screen" class="screen">
+        <h2>GEZEGEN YÜZEYİ - ELEMENT TOPLAMA</h2>
+        <p>Robot kol joystick'ini kullanarak tutmacı elementin üzerine getirin ve "ELEMENTİ TUT" tuşuna basın.</p>
+        <div id="manipulator-view">
+            <canvas id="manipulatorCanvas"></canvas>
+        </div>
+        <div style="display: flex; gap: 20px; align-items: center; margin-top: 15px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="font-size: 12px;">KOL JOYSTİCKİ:</span>
+                <div id="arm-joystick" class="joystick-base" style="width: 50px; height: 50px;">
+                    <div id="arm-stick" class="joystick-stick" style="width: 20px; height: 20px;"></div>
+                </div>
+            </div>
+            <button class="btn-panel btn-success" id="btn-grab" style="padding: 12px 20px;">CIMBIZLA TUT</button>
+            <button class="btn-panel btn-danger" id="btn-exit-planet">GEMİYE DÖN</button>
+        </div>
+    </div>
+
+    <!-- BAŞLANGIÇ / ANASAYFA -->
+    <div id="start-menu" class="menu-overlay">
+        <h1>UZAY GEMİSİ KOMUTA MERKEZİ</h1>
+        <p>Dünya'ya dönüş yolunda tehlikeli uzay boşluğundan geçmelisin. Gezegenlere inip element topla, gemini güçlendir ve düşman boss'ları alt et!</p>
+        <button class="btn-panel btn-success" id="btn-start" style="padding: 15px 30px; font-size: 16px;">GÖREVİ BAŞLAT</button>
+    </div>
+</div>
+
+<script>
+    // Oyun Durumu
+    const state = {
+        hp: 100, maxHp: 100,
+        shield: 100, maxShield: 100,
+        boost: 100,
+        elements: 0,
+        distanceToEarth: 10000,
+        speed: 2,
+        isBoosting: false,
+        onPlanet: false,
+        weaponPower: 10,
+        bossActive: false
+    };
+
+    const logBox = document.getElementById('game-log');
+    function log(msg) {
+        logBox.innerHTML = `> ${msg}<br>` + logBox.innerHTML;
+    }
+
+    // --- UZAY KOKPİT CANVAS SİMÜLASYONU ---
+    const spaceCanvas = document.getElementById('spaceCanvas');
+    const sCtx = spaceCanvas.getContext('2d');
+    
+    function resizeCanvas() {
+        spaceCanvas.width = spaceCanvas.parentElement.clientWidth;
+        spaceCanvas.height = spaceCanvas.parentElement.clientHeight;
+    }
+    resizeCanvas();
+
+    let stars = Array.from({length: 150}, () => ({
+        x: (Math.random() - 0.5) * 1000,
+        y: (Math.random() - 0.5) * 1000,
+        z: Math.random() * 1000,
+        size: Math.random() * 2
+    }));
+
+    let bullets = [];
+    let enemies = [];
+    let steeringX = 0; // -1 ile 1 arası joystick X
+    let steeringY = 0; // -1 ile 1 arası joystick Y
+
+    function updateSpace() {
+        sCtx.fillStyle = '#000005';
+        sCtx.fillRect(0, 0, spaceCanvas.width, spaceCanvas.height);
+
+        let currentSpeed = state.speed * (state.isBoosting ? 3 : 1);
+        state.distanceToEarth -= currentSpeed * 0.1;
+
+        // Yıldızları hareket ettir
+        sCtx.fillStyle = '#ffffff';
+        stars.forEach(star => {
+            star.z -= currentSpeed;
+            if (star.z <= 0) star.z = 1000;
+
+            let k = 300 / star.z;
+            let px = star.x * k + spaceCanvas.width / 2 + (steeringX * 50);
+            let py = star.y * k + spaceCanvas.height / 2 + (steeringY * 50);
+
+            if (px >= 0 && px <= spaceCanvas.width && py >= 0 && py <= spaceCanvas.height) {
+                let pSize = Math.max(1, star.size * k);
+                sCtx.fillRect(px, py, pSize, pSize);
+            }
+        });
+
+        // Mermiler
+        bullets.forEach((b, index) => {
+            b.y -= 10;
+            sCtx.fillStyle = '#38bdf8';
+            sCtx.fillRect(b.x, b.y, 4, 12);
+            if (b.y < 0) bullets.splice(index, 1);
+        });
+
+        // Düşmanlar / Bosslar
+        if (Math.random() < 0.02 && enemies.length < 3) {
+            enemies.push({
+                x: Math.random() * (spaceCanvas.width - 50),
+                y: -50,
+                width: 40,
+                height: 40,
+                hp: 30,
+                type: Math.random() > 0.8 ? 'boss' : 'minion'
+            });
+        }
+
+        enemies.forEach((enemy, index) => {
+            enemy.y += 1;
+            sCtx.fillStyle = enemy.type === 'boss' ? '#ef4444' : '#f97316';
+            sCtx.fillRect(enemy.x, enemy.y, enemy.width, enemy.height);
+
+            // Çarpışma kontrolü (Mermi vs Düşman)
+            bullets.forEach((b, bIndex) => {
+                if (b.x > enemy.x && b.x < enemy.x + enemy.width && b.y > enemy.y && b.y < enemy.y + enemy.height) {
+                    enemy.hp -= state.weaponPower;
+                    bullets.splice(bIndex, 1);
+                    if (enemy.hp <= 0) {
+                        enemies.splice(index, 1);
+                        log("Düşman yok edildi! Zafer!");
+                        state.elements += 1;
+                    }
+                }
+            });
+        });
+
+        // UI Güncelleme
+        document.getElementById('hp-val').innerText = Math.round(state.hp);
+        document.getElementById('hp-bar').style.width = `${(state.hp / state.maxHp) * 100}%`;
+        document.getElementById('shield-val').innerText = Math.round(state.shield);
+        document.getElementById('shield-bar').style.width = `${(state.shield / state.maxShield) * 100}%`;
+        document.getElementById('boost-val').innerText = Math.round(state.boost);
+        document.getElementById('boost-bar').style.width = `${state.boost}%`;
+        document.getElementById('elements-val').innerText = state.elements;
+
+        if (state.distanceToEarth <= 0) {
+            alert("Tebrikler! Dünya'ya ulaştınız ve görevi tamamladınız!");
+            state.distanceToEarth = 10000;
+        }
+
+        requestAnimationFrame(updateSpace);
+    }
+
+    // --- JOYSTICK ETKİLEŞİMLERİ ---
+    const flightJoystick = document.getElementById('flight-joystick');
+    const flightStick = document.getElementById('flight-stick');
+    let isDraggingFlight = false;
+
+    flightJoystick.addEventListener('pointerdown', (e) => { isDraggingFlight = true; });
+    window.addEventListener('pointerup', () => { 
+        isDraggingFlight = false; 
+        steeringX = 0; steeringY = 0;
+        flightStick.style.transform = `translate(0px, 0px)`;
+    });
+    window.addEventListener('pointermove', (e) => {
+        if (!isDraggingFlight) return;
+        const rect = flightJoystick.getBoundingClientRect();
+        let x = e.clientX - (rect.left + rect.width / 2);
+        let y = e.clientY - (rect.top + rect.height / 2);
+        let dist = Math.sqrt(x*x + y*y);
+        let maxDist = 20;
+        if (dist > maxDist) { x = (x/dist) * maxDist; y = (y/dist) * maxDist; }
+        
+        flightStick.style.transform = `translate(${x}px, ${y}px)`;
+        steeringX = x / maxDist;
+        steeringY = y / maxDist;
+    });
+
+    // --- BUTON OLAYLARI ---
+    document.getElementById('btn-start').addEventListener('click', () => {
+        document.getElementById('start-menu').style.display = 'none';
+        log("Uzay gemisi rotası oluşturuldu. İleri!");
+    });
+
+    document.getElementById('btn-boost').addEventListener('mousedown', () => {
+        if (state.boost > 10) { state.isBoosting = true; log("İtme güçlendiriciler ateşlendi!"); }
+    });
+    document.getElementById('btn-boost').addEventListener('mouseup', () => { state.isBoosting = false; });
+
+    document.getElementById('btn-fire').addEventListener('click', () => {
+        bullets.push({ x: spaceCanvas.width / 2 - 2, y: spaceCanvas.height - 50 });
+        log("Lazer ateşlendi!");
+    });
+
+    // Gezegene İniş ve Robot Kol Simülasyonu
+    const planetScreen = document.getElementById('planet-screen');
+    const cockpitScreen = document.getElementById('cockpit-screen');
+    
+    document.getElementById('btn-land').addEventListener('click', () => {
+        cockpitScreen.classList.remove('active');
+        planetScreen.style.display = 'flex';
+        state.onPlanet = true;
+        initManipulator();
+        log("Gezegen yüzeyine inildi. Kol aktif.");
+    });
+
+    document.getElementById('btn-exit-planet').addEventListener('click', () => {
+        planetScreen.style.display = 'none';
+        cockpitScreen.classList.add('active');
+        state.onPlanet = false;
+        log("Yörüngeye geri dönüldü.");
+    });
+
+    document.getElementById('btn-shop').addEventListener('click', () => {
+        if (state.elements >= 3) {
+            state.elements -= 3;
+            state.maxShield += 50;
+            state.shield = state.maxShield;
+            state.weaponPower += 5;
+            log("Geminiz başarıyla geliştirildi! Kalkan ve silahlar güçlendi.");
+        } else {
+            log("Yetersiz element! Geliştirme için en az 3 element lazım.");
+        }
+    });
+
+    // --- ROBOT KOL MİNİ OYUNU ---
+    const mCanvas = document.getElementById('manipulatorCanvas');
+    const mCtx = mCanvas.getContext('2d');
+    let armX = 350, armY = 100;
+    let targetElement = { x: Math.random() * 500 + 100, y: Math.random() * 150 + 150, collected: false };
+
+    function initManipulator() {
+        mCanvas.width = mCanvas.parentElement.clientWidth;
+        mCanvas.height = mCanvas.parentElement.clientHeight;
+    }
+
+    const armJoystick = document.getElementById('arm-joystick');
+    const armStick = document.getElementById('arm-stick');
+    let isDraggingArm = false;
+    let armDx = 0, armDy = 0;
+
+    armJoystick.addEventListener('pointerdown', () => { isDraggingArm = true; });
+    window.addEventListener('pointerup', () => { isDraggingArm = false; armDx = 0; armDy = 0; armStick.style.transform = `translate(0px, 0px)`; });
+    window.addEventListener('pointermove', (e) => {
+        if (!isDraggingArm || !state.onPlanet) return;
+        const rect = armJoystick.getBoundingClientRect();
+        let x = e.clientX - (rect.left + rect.width / 2);
+        let y = e.clientY - (rect.top + rect.height / 2);
+        let dist = Math.sqrt(x*x + y*y);
+        let maxDist = 15;
+        if (dist > maxDist) { x = (x/dist) * maxDist; y = (y/dist) * maxDist; }
+        
+        armStick.style.transform = `translate(${x}px, ${y}px)`;
+        armDx = (x / maxDist) * 3;
+        armDy = (y / maxDist) * 3;
+    });
+
+    function updateManipulator() {
+        if (state.onPlanet) {
+            mCtx.fillStyle = '#020617';
+            mCtx.fillRect(0, 0, mCanvas.width, mCanvas.height);
+
+            armX += armDx;
+            armY += armDy;
+
+            // Sınırlar
+            armX = Math.max(20, Math.min(mCanvas.width - 20, armX));
+            armY = Math.max(20, Math.min(mCanvas.height - 20, armY));
+
+            // Elementi çiz
+            if (!targetElement.collected) {
+                mCtx.fillStyle = '#eab308';
+                mCtx.beginPath();
+                mCtx.arc(targetElement.x, targetElement.y, 10, 0, Math.PI * 2);
+                mCtx.fill();
+            }
+
+            // Robot Kolu Çiz (Vinç/Tutamaç)
+            mCtx.strokeStyle = '#94a3b8';
+            mCtx.lineWidth = 4;
+            mCtx.beginPath();
+            mCtx.moveTo(mCanvas.width / 2, 0);
+            mCtx.lineTo(mCanvas.width / 2, armY - 20);
+            mCtx.stroke();
+
+            mCtx.fillStyle = '#38bdf8';
+            mCtx.fillRect(armX - 15, armY - 10, 30, 20);
+        }
+        requestAnimationFrame(updateManipulator);
+    }
+
+    document.getElementById('btn-grab').addEventListener('click', () => {
+        if (!targetElement.collected) {
+            let dist = Math.hypot(armX - targetElement.x, armY - targetElement.y);
+            if (dist < 25) {
+                targetElement.collected = true;
+                state.elements += 1;
+                log("Tebrikler! Element başarıyla tutuldu ve depoya eklendi.");
+                setTimeout(() => {
+                    targetElement = { x: Math.random() * 500 + 100, y: Math.random() * 150 + 150, collected: false };
+                }, 2000);
+            } else {
+                log("Kaçırdınız! Tutmacı elemente daha iyi yaklaştırın.");
+            }
+        }
+    });
+
+    // Döngüleri başlat
+    updateSpace();
+    updateManipulator();
+</script>
+
+</body>
+</html>
